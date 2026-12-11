@@ -20,6 +20,9 @@
  *   storefront flag is off.
  * - GET /partner/topups/[orderId] reads only the key's org (404
  *   otherwise) and live-settles a "processing" transaction first.
+ * - GET /partner/balance returns the key org's DingConnect balance
+ *   as { amount, currency }; a DingConnect failure maps to a clean
+ *   partner error with no provider internals in the body.
  */
 import { NextRequest } from "next/server";
 
@@ -135,6 +138,7 @@ import {
 } from "@topupsend/db";
 import { POST as lookupPOST } from "../../app/api/v1/partner/lookup/route";
 import { GET as providersGET } from "../../app/api/v1/partner/providers/route";
+import { GET as balanceGET } from "../../app/api/v1/partner/balance/route";
 import { POST as topupsPOST } from "../../app/api/v1/partner/topups/route";
 import { GET as topupStatusGET } from "../../app/api/v1/partner/topups/[orderId]/route";
 
@@ -347,6 +351,117 @@ describe("partner providers", () => {
       provider: "dingconnect",
       status: "active",
     });
+  });
+});
+
+describe("partner balance", () => {
+  it("returns the key org's DingConnect balance as { amount, currency }", async () => {
+    integrationOk();
+    mockDing.getBalance.mockResolvedValue({
+      AccountBalance: 174.87,
+      CurrencyCode: "USD",
+    });
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      amount: 174.87,
+      currency: "USD",
+    });
+    expect(mockDing.getBalance).toHaveBeenCalledTimes(1);
+    expect(mockIntegrationFindOne).toHaveBeenCalledWith({
+      orgId: "org1",
+      provider: "dingconnect",
+      status: "active",
+    });
+  });
+
+  it("rejects with no API key (401) and never checks the balance", async () => {
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance"),
+    );
+
+    expect(response.status).toBe(401);
+    expect(mockDing.getBalance).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid API key (401)", async () => {
+    mockKeyFound = false;
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(mockDing.getBalance).not.toHaveBeenCalled();
+  });
+
+  it("rejects a key without the topup:send scope (403)", async () => {
+    mockKeyScopes = ["transactions:read"];
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockDing.getBalance).not.toHaveBeenCalled();
+  });
+
+  it("rejects a customer-owned key (403)", async () => {
+    mockKeyOwnerType = "customer";
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockDing.getBalance).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the key's org has no active DingConnect integration", async () => {
+    mockIntegrationFindOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue(null),
+    });
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mockDing.getBalance).not.toHaveBeenCalled();
+  });
+
+  it("maps a DingConnect failure to a clean partner error without provider internals", async () => {
+    integrationOk();
+    mockDing.getBalance.mockRejectedValue(
+      new Error("DingConnect GetBalance failed (ResultCode 2): BalanceError"),
+    );
+
+    const response = await balanceGET(
+      getRequest("http://localhost/api/v1/partner/balance", {
+        ...API_KEY_HEADERS,
+      }),
+    );
+
+    expect(response.status).toBe(500);
+    const body = await response.json();
+    expect(body.status).toBe(500);
+    expect(body.detail).toBe("Failed to fetch DingConnect balance.");
+    expect(JSON.stringify(body)).not.toContain("ResultCode");
+    expect(JSON.stringify(body)).not.toContain("BalanceError");
   });
 });
 
