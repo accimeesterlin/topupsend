@@ -21,7 +21,7 @@
  * - GET /partner/topups/[orderId] reads only the key's org (404
  *   otherwise) and live-settles a "processing" transaction first.
  * - GET /partner/balance returns the key org's DingConnect balance
- *   as { balance, currency }; a DingConnect failure maps to a clean
+ *   as { amount, currency }; a DingConnect failure maps to a clean
  *   partner error with no provider internals in the body.
  */
 import { NextRequest } from "next/server";
@@ -355,7 +355,7 @@ describe("partner providers", () => {
 });
 
 describe("partner balance", () => {
-  it("returns the key org's DingConnect balance as { balance, currency }", async () => {
+  it("returns the key org's DingConnect balance as { amount, currency }", async () => {
     integrationOk();
     mockDing.getBalance.mockResolvedValue({
       AccountBalance: 174.87,
@@ -370,7 +370,7 @@ describe("partner balance", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      balance: 174.87,
+      amount: 174.87,
       currency: "USD",
     });
     expect(mockDing.getBalance).toHaveBeenCalledTimes(1);

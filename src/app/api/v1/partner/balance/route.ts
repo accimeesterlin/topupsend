@@ -6,8 +6,9 @@
  * GET /api/v1/dashboard/balance (which requires a staff session).
  * Authenticated with an API key (scope `topup:send`); the balance is
  * read live through the key's organization's DingConnect integration
- * (DingConnectService.getBalance) and returned in the same
- * { balance, currency } shape the dashboard balance payload uses.
+ * (DingConnectService.getBalance) and returned as
+ * { amount, currency } — the partner API's existing vocabulary
+ * (the top-up status response uses the same field names).
  * Partners (e.g. PGecom) use it to display the Ding balance their
  * TopUpSend integration operates against.
  */
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
 
     return createSuccessResponse({
-      balance: balanceData.AccountBalance,
+      amount: balanceData.AccountBalance,
       currency: balanceData.CurrencyCode,
     });
   } catch (error) {
