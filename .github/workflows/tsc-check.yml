@@ -1,0 +1,54 @@
+# Full-program TypeScript check (clean gate).
+#
+# Runs the repo-wide `npx tsc --noEmit` on GitHub-hosted runners for every
+# pull request to `main` and every push to `main`. The gate is
+# CLEAN: tsc must report zero diagnostics, and any diagnostic fails the
+# job. There is no baseline. If this repo accumulates standing errors
+# that cannot be fixed immediately, convert this file to the parity-gate
+# pattern used by pg-topup (baseline of (file, code) pairs under
+# tools/tsc-parity/) instead of weakening the check.
+#
+# Toolchain, read from this repo: packageManager declares yarn@1.22.22; yarn workspaces monorepo — the gate runs the root tsconfig, same as the repo's own `typecheck` script.
+
+name: TSC check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsc-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tsc-check:
+    name: Full-program tsc check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+
+      - name: Install dependencies
+        env:
+          # The repo's prepare script (husky) is not needed for a type
+          # check and must not fail the gate.
+          HUSKY: "0"
+        run: yarn install --frozen-lockfile
+
+      - name: Run full-program tsc
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        # Any diagnostic (or a non-zero tsc exit for any other reason)
+        # fails the job: the run must be completely clean.
+        run: npx tsc --noEmit --pretty false
