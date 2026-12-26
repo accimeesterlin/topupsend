@@ -9,6 +9,13 @@
 # tools/tsc-parity/) instead of weakening the check.
 #
 # Toolchain, read from this repo: packageManager declares yarn@1.22.22; yarn workspaces monorepo — the gate runs the root tsconfig, same as the repo's own `typecheck` script.
+#
+# Correction (Dec 25, 2026): Node raised 20 -> 24. The first CI run
+# of the landed file failed in the Install step and never reached
+# tsc; in the sampled repos of this class the proven cause is the
+# package manager's engine check rejecting Node 20 (dependencies
+# in the tree require Node >=22). Only the Node version changes —
+# the install command and every other setting are exactly as landed.
 
 name: TSC check
 
@@ -36,7 +43,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: yarn
 
       - name: Install dependencies
